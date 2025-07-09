@@ -5,18 +5,10 @@ This wiki provides comprehensive documentation for understanding, configuring, a
 ## Table of Contents
 
 1.  [**Core Concepts**](#-core-concepts)
-    -   [Services](#services)
-    -   [Notifiers](#notifiers)
-    -   [Health Checks](#health-checks)
 2.  [**Configuration Deep Dive**](#-configuration-deep-dive)
-    -   [The `services` Block](#the-services-block)
-    -   [The `notifiers` Block](#the-notifiers-block)
-        -   [SMTP Config](#smtp-config)
-        -   [IPPanel (SMS) Config](#ippanel-sms-config)
-        -   [Webhook Config & Templating](#webhook-config--templating)
-3.  [**Extending the Application**](#-extending-the-application)
-    -   [How to Add a New Notifier](#how-to-add-a-new-notifier)
-4.  [**Running the Application**](#-running-the-application)
+3.  [**Configuration Examples**](#-configuration-examples)
+4.  [**Extending the Application**](#-extending-the-application)
+5.  [**Running the Application**](#-running-the-application)
 
 ---
 
@@ -85,14 +77,172 @@ Webhooks are the most flexible notifier, allowing you to send custom HTTP reques
 -   `{{ .TimeStamp }}`: The timestamp of the failure in RFC3339 format (e.g., `2023-10-27T10:00:00Z`).
 -   `{{ .URL }}`: The recipient URL that is currently being processed. This is useful if you have multiple webhook URLs for one notifier.
 
-**Example:**
+---
+
+## 📋 Configuration Examples
+
+Here are some practical examples to get you started.
+
+### Example 1: Basic API Monitoring with Email Alerts
+
+**Scenario:** Monitor a single production API. If it fails, send an email notification to the development team.
+
 ```yaml
-json:
-  text: "🔴 Alert: Service '{{ .ServiceName }}' is down!"
-  fields:
-    - title: "Timestamp"
-      value: "{{ .TimeStamp }}"
-      short: true
+services:
+  - name: "Production API"
+    url: "https://api.my-company.com/v1/health"
+    expected_status_code: 200
+    check_period: 60
+    sleep_on_fail: 300
+    targets:
+      - notifier_id: "dev-team-email"
+        recipients:
+          - "lead.dev@my-company.com"
+          - "backend.team@my-company.com"
+
+notifiers:
+  smtp:
+    - id: "dev-team-email"
+      sender: "monitoring@my-company.com"
+      password: "your-smtp-password"
+      server: "smtp.my-company.com"
+      port: 587
+```
+
+### Example 2: Multi-Channel Alerts for a Critical Service
+
+**Scenario:** Monitor a critical web server. On failure, immediately send an SMS to the on-call engineer *and* post a message to the operations Slack channel via a webhook.
+
+```yaml
+services:
+  - name: "Main Web Server"
+    url: "https://www.my-company.com/_health"
+    expected_status_code: 200
+    check_period: 30
+    sleep_on_fail: 180
+    targets:
+      - notifier_id: "on-call-sms"
+        recipients:
+          - "+15551234567"
+      - notifier_id: "slack-ops-channel"
+        recipients:
+          - "https://hooks.slack.com/services/T000/B000/XXXXXXXXXXXXXXXXXXXXXXXX"
+
+notifiers:
+  ippanel:
+    - id: "on-call-sms"
+      url: <YOUR_IPPANEL_URL>
+      user: <YOUR_IPPANEL_USERNAME>
+      pass: <YOUR_IPPANEL_PASSWORD>
+
+  webhook:
+    - id: "slack-ops-channel"
+      method: POST
+      headers:
+        Content-Type: "application/json"
+      json:
+        text: "🚨 CRITICAL ALERT: Service `{{ .ServiceName }}` is DOWN! 🚨"
+```
+
+**Sent Headers (JSON) for `slack-ops-channel`**
+```json
+{
+  "Content-Type": "application/json"
+}
+```
+
+**Sent Body (JSON) for `slack-ops-channel`**
+```json
+{
+  "text": "🚨 CRITICAL ALERT: Service `Main Web Server` is DOWN! 🚨"
+}
+```
+
+### Example 3: Advanced Slack Notification with Templating
+
+**Scenario:** Send a detailed, well-formatted alert to a Slack channel using the webhook's templating features to provide more context to the team. This example uses Slack's Block Kit format.
+
+```yaml
+services:
+  - name: "User Authentication Service"
+    url: "https://auth.my-company.com/ping"
+    expected_status_code: 200
+    check_period: 120
+    sleep_on_fail: 600
+    targets:
+      - notifier_id: "slack-auth-alerts"
+        recipients:
+          - "https://hooks.slack.com/services/T001/B001/YYYYYYYYYYYYYYYYYYYYYYYY"
+
+notifiers:
+  webhook:
+    - id: "slack-auth-alerts"
+      method: "POST"
+      headers:
+        Content-Type: "application/json"
+        Authorization: "Bearer your-secret-token"
+      json:
+        blocks:
+          - type: "header"
+            text:
+              type: "plain_text"
+              text: "🔴 Service `{{ .ServiceName }}` is Unhealthy"
+          - type: "section"
+            fields:
+              - type: "mrkdwn"
+                text: "*Timestamp:*\n{{ .TimeStamp }}"
+              - type: "mrkdwn"
+                text: "*Endpoint URL:*\n{{ .URL }}"
+          - type: "context"
+            elements:
+              - type: "plain_text"
+                text: "This alert was triggered by Healthy-API Monitoring."
+```
+
+**Sent Headers (JSON) for `slack-auth-alerts`**
+```json
+{
+  "Content-Type": "application/json",
+  "Authorization": "Bearer your-secret-token"
+}
+```
+
+**Sent Body (JSON) for `slack-auth-alerts`**
+(Assuming the failure happened at a specific time)
+```json
+{
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "🔴 Service `User Authentication Service` is Unhealthy"
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        {
+          "type": "mrkdwn",
+          "text": "*Timestamp:*\n<TIMESTAMP>"
+        },
+        {
+          "type": "mrkdwn",
+          "text": "*Endpoint URL:*\n<URL>"
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "This alert was triggered by Healthy-API Monitoring."
+        }
+      ]
+    }
+  ]
+}
 ```
 
 ---
@@ -131,7 +281,5 @@ go run main.go -config=config.yaml
 go build -o healthy-api
 ./healthy-api -config=config.yaml -verbose
 ```
-
 -   `-config` (required): Specifies the path to your YAML configuration file.
 -   `-verbose` (optional): If present, the application will print detailed logs of every health check and notification attempt. This is highly recommended for debugging.
-```
