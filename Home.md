@@ -583,7 +583,8 @@ services:
     targets:
       - notifier_id: "on-call-sms"
         # Urgent SMS for the on-call engineer
-        recipients: ["+15551234567"] 
+        recipients: 
+          - "+15551234567"
       - notifier_id: "slack-critical-alerts"
         recipients: 
           # Detailed alert for the team
