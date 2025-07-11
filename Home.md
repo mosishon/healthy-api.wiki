@@ -1,6 +1,10 @@
 # 🩺 Welcome to the Healthy API Wiki!
 
-This wiki provides comprehensive documentation for understanding, configuring, and extending the Healthy API monitoring tool. Whether you're a DevOps engineer ensuring production uptime or a developer checking your new endpoint, this guide will help you get the most out of Healthy API.
+At its core, Healthy API is a powerful, lightweight, and highly flexible health checking service written in Go. Its primary mission is to answer one critical question: "Are my services running correctly *right now*?" It goes beyond simple ping tests or basic uptime checks. Instead, it allows you to define precisely what "healthy" means for each of your applications.
+
+Healthy API works by periodically sending HTTP requests to your defined service URLs and evaluating the responses against a sophisticated, user-defined set of rules called **Conditions**. If a service fails to meet its health conditions, Healthy API instantly sends detailed alerts through multiple channels to ensure the right people are notified immediately.
+
+This tool is built for a world of microservices and complex application stacks where a simple `200 OK` status code is not always enough to guarantee that a service is functioning properly. With its powerful condition engine, you can validate response bodies, check for specific headers, and combine these rules with logical operators, giving you complete confidence in the status of your services.
 
 ---
 ## Table of Contents
@@ -26,7 +30,7 @@ This wiki provides comprehensive documentation for understanding, configuring, a
 5.  [**🔧 Extending the Application**](#-extending-the-application)
     -   [How to Add a New Notifier](#how-to-add-a-new-notifier)
 6.  [**▶️ Running the Application**](#️-running-the-application)
-7.  [**🚀 Master Example: A Complete, Real-World Setup**](#-master-example-a-complete-real-world-setup)
+7.  [**Master Example: A Complete, Real-World Setup**](#master-example-a-complete-real-world-setup)
 
 ## ✨ Core Concepts
 
@@ -110,15 +114,94 @@ Webhooks are the most flexible notifier.
 
 ### The `conditions` Block
 
-This is where you define reusable health check logic. Each condition has a unique `id` that services can reference.
+This is where you define the reusable, granular logic for what makes a service healthy. Each condition has a unique `id` that one or more services can reference.
 
-A condition node must contain exactly one of the following keys:
-- **`status_code`**: Checks the HTTP response code.
-- **`regex`**: Checks if the response body text matches a regular expression.
-- **`header`**: Checks for the presence and value of response headers.
-- **`and`**: A logical AND. Takes a list of child conditions and is `true` only if **all** of them are `true`.
-- **`or`**: A logical OR. Takes a list of child conditions and is `true` if **at least one** of them is `true`.
-- **`not`**: A logical NOT. Takes a single child condition and is `true` if the child condition is `false`.
+A condition node must contain **exactly one** of the following keys. Let's break down the structure of each one.
+
+#### `status_code`
+This is the simplest condition. It checks if the HTTP response status code is an exact match.
+
+* **Structure:** It contains a single key, `code`, whose value is the integer you expect.
+
+* **YAML Structure:**
+    ```yaml
+    status_code:
+      code: <INTEGER>
+    ```
+
+* **Example:** A condition that is only true if the status code is `200`.
+    ```yaml
+    - id: "is-status-200"
+      condition:
+        status_code:
+          code: 200
+    ```
+
+#### `regex`
+This condition checks if the body of the HTTP response matches a given regular expression (regex) pattern. This is incredibly powerful for checking for specific text, error messages, or data formats.
+
+* **Structure:** It contains a single key, `pattern`, whose value is the regex string to match against the response body.
+
+* **YAML Structure:**
+    ```yaml
+    regex:
+      pattern: "<REGEX_PATTERN>"
+    ```
+
+* **Example:** A condition that is true if the response body contains the string `"status":"UP"`.
+    ```yaml
+    - id: "body-contains-status-up"
+      condition:
+        regex:
+          pattern: '"status":"UP"'
+    ```
+
+#### `header`
+This condition checks for the presence and value of one or more HTTP response headers. The condition is only true if **all** listed headers are found in the response and have the exact matching values.
+
+* **Structure:** It contains a list of header checks. Each item in the list is an object with two keys: `key` (the header name) and `value` (the expected header value).
+
+* **YAML Structure:**
+    ```yaml
+    header:
+      - key: "<HEADER_NAME_1>"
+        value: "<HEADER_VALUE_1>"
+      - key: "<HEADER_NAME_2>"
+        value: "<HEADER_VALUE_2>"
+    ```
+
+* **Example:** A condition that is true only if the response has both a `Content-Type` of `application/json` AND an `X-Cache` header of `HIT`.
+    ```yaml
+    - id: "is-cached-json-response"
+      condition:
+        header:
+          - key: "Content-Type"
+            value: "application/json"
+          - key: "X-Cache"
+            value: "HIT"
+    ```
+
+---
+#### Logical Operators: `and`, `or`, `not`
+
+These keys allow you to combine the basic conditions above to create complex and precise health check logic.
+
+* **`and` / `or`**: These keys take a **list** of condition nodes.
+    * `and`: Is true only if **ALL** conditions in the list are true.
+    * `or`: Is true if **AT LEAST ONE** condition in the list is true.
+* **`not`**: This key takes a **single** condition node and inverts its result. It is true if the inner condition is false.
+
+* **Example using `and`:**
+    ```yaml
+    - id: "is-healthy-and-cached"
+      condition:
+        and:
+          - status_code:
+              code: 200
+          - header:
+              - key: "X-Cache"
+                value: "HIT"
+    ```
 
 ---
 ## 📖 Understanding Conditions: YAML vs. JSON
