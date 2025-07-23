@@ -276,7 +276,7 @@ Theory is great, but examples make things concrete. Here are several practical s
 ```yaml
 services:
   - name: "Homepage"
-    url: "[https://my-company.com](https://my-company.com)"
+    url: "https://my-company.com"
     condition_id: "is-status-200" # <-- Reference the simple condition
     check_period: 60
     sleep_on_fail: 300
